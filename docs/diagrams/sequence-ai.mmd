@@ -1,0 +1,61 @@
+---
+title: System Interaction Sequence - Wazuh AI Reporter
+---
+sequenceDiagram
+    autonumber
+    
+    %% Define the distinct actors vs systems
+    actor Cron as Scheduled Job triggers
+    
+    %% Best Practice: Use boxes to separate logical networking zones
+    box rgb(30, 40, 50) Internal Execution
+        participant n8n as Reporting Agent (n8n/Python)
+        participant Mem as In-Memory Structure
+    end
+    
+    box rgb(40, 30, 50) External API Dependencies
+        participant Wazuh as Wazuh API
+        participant AI as OpenAI API
+        participant Courier as Delivery Service (Telegram)
+    end
+    
+    Cron->>n8n: Invoke Reporting Flow
+    activate n8n
+    
+    %% Data Collection
+    Note over n8n, Wazuh: 1. Data Aggregation
+    n8n->>+Wazuh: GET /security/alerts (Time-ranged)
+    Wazuh-->>-n8n: Respond with Raw JSON Array
+    
+    %% Show alternate flow logic
+    alt No Alerts Found
+        n8n->>n8n: Terminate execution gracefully
+    else Alerts Exists
+        %% System internal interactions mapping
+        Note over n8n, Mem: 2. Data Transformation
+        n8n->>Mem: Filter, Deduplicate & Group by Asset IP
+        
+        Note over n8n, AI: 3. Intelligence Processing (Loop)
+        loop Per Unique Asset Group
+            n8n->>n8n: Inject alerts into Prompt Templates
+            n8n->>+AI: POST /v1/chat/completions (Strict JSON payload)
+            
+            alt Network Timeout / Parsing Error
+                AI-->>n8n: 5xx / Bad Request Error
+                n8n->>n8n: Execute Retry Strategy with Backoff
+            else Successful Generation
+                AI-->>-n8n: 200 OK (Security Insights payload)
+                n8n->>Mem: Append specific Asset Report Data
+            end
+        end
+        
+        Note over n8n, Courier: 4. Generation & Delivery
+        n8n->>Mem: Fetch consolidated assessment variables
+        n8n->>n8n: Render payload against HTML template
+        n8n->>n8n: Convert generated HTML string to PDF
+        
+        n8n->>+Courier: HTTP POST /sendDocument (Attach PDF)
+        Courier-->>-n8n: 200 OK (Message Receipt ID)
+    end
+    
+    deactivate n8n

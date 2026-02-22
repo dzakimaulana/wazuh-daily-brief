@@ -1,0 +1,62 @@
+---
+title: Wazuh AI Reporter - Core Logic & Data Flow
+---
+flowchart TD
+    %% Define Styles for Best Practice visual distinction
+    classDef startEnd fill:#1A1B27,stroke:#3b82f6,stroke-width:2px,color:#fff
+    classDef process fill:#2D334B,stroke:#7b87a8,stroke-width:1px,color:#fff
+    classDef decision fill:#3B2D4A,stroke:#a855f7,stroke-width:2px,color:#fff,shape:diamond
+    classDef io fill:#243E36,stroke:#10b981,stroke-width:1px,color:#fff
+    classDef error fill:#4A2D2D,stroke:#ef4444,stroke-width:1px,color:#fff
+    
+    %% Start points clearly state trigger conditions
+    Start([Timer Trigger / CRON]):::startEnd --> Init[Load Environment & Asset Map]:::process
+    
+    Init --> FetchAlerts[/Request Wazuh Alerts API/]:::io
+    
+    %% Decision nodes correctly use standard branching logic
+    FetchAlerts --> CheckAlerts{Alerts Found?}:::decision
+    CheckAlerts -->|No| NoAlerts[Log: System Normal]:::process
+    NoAlerts --> End([End Process]):::startEnd
+    
+    CheckAlerts -->|Yes| Preprocess[Data Preprocessing]:::process
+    Preprocess --> Extract[Extract Key Fields]:::process
+    Extract --> Deduplicate[Deduplicate by Signature]:::process
+    Deduplicate --> Group[Group by Associated Asset]:::process
+    
+    %% Clearly defined execution loops for AI Analysis
+    Group --> IterateAssets{More Assets to Analyze?}:::decision
+    
+    IterateAssets -->|Yes| BuildPrompt[Construct LLM Prompt w/ Context]:::process
+    BuildPrompt --> CallLLM[/OpenAI API Request/]:::io
+    
+    %% Graceful error handling (A best practice)
+    CallLLM --> IsValid{Valid JSON Response?}:::decision
+    
+    IsValid -->|No| RetryCheck{Retries < Max Limits?}:::decision
+    RetryCheck -->|Yes| CallLLM
+    RetryCheck -->|No| LogSkip[Log AI Failure & Skip Asset]:::error
+    LogSkip --> IterateAssets
+    
+    %% Granular business logic representation
+    IsValid -->|Yes| AttackCheck{Attacker Identified?}:::decision
+    AttackCheck -->|Yes| GenChain[Generate Attack Chain Timeline]:::process
+    AttackCheck -->|No| VulnCheck
+    
+    GenChain --> VulnCheck{Actionable Issues?}:::decision
+    VulnCheck -->|Yes| GenRemediation[Compile Remediation Steps]:::process
+    VulnCheck -->|No| FormatData
+    
+    GenRemediation --> FormatData[Store Validated Result in Memory]:::process
+    FormatData --> IterateAssets
+    
+    %% Post Processing & Delivery
+    IterateAssets -->|No| ReportGen[HTML Template Generation]:::process
+    ReportGen --> CompilePDF[Render HTML to PDF Binary]:::process
+    
+    CompilePDF --> Delivery[/Deliver via Telegram API/]:::io
+    Delivery --> DeliveredCheck{Delivered Successfully?}:::decision
+    
+    DeliveredCheck -->|No| LogErr[Log API Error to Monitor]:::error
+    LogErr --> End
+    DeliveredCheck -->|Yes| End
