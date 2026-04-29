@@ -1,0 +1,391 @@
+{
+  "size": 0,
+  "query": {
+    "bool": {
+      "must": [
+        {
+          "range": {
+            "timestamp": {
+              "gte": "now-24h",
+              "lte": "now"
+            }
+          }
+        },
+        {
+          "range": {
+            "rule.level": {
+              "gte": 3
+            }
+          }
+        }
+      ]
+    }
+  },
+  "aggs": {
+    "assets": {
+      "multi_terms": {
+        "terms": [
+          {
+            "field": "agent.id"
+          },
+          {
+            "field": "agent.name"
+          }
+        ],
+        "size": 100
+      },
+      "aggs": {
+        "suricata_attacks": {
+          "filter": {
+            "term": {
+              "rule.groups": "suricata"
+            }
+          },
+          "aggs": {
+            "unique_src_ips": {
+              "terms": {
+                "field": "data.flow.src_ip",
+                "missing": "Unknown IP",
+                "size": 200
+              },
+              "aggs": {
+                "unique_network_flows": {
+                  "multi_terms": {
+                    "terms": [
+                      {
+                        "field": "rule.description"
+                      },
+                      {
+                        "field": "data.flow.dest_ip",
+                        "missing": "Unknown IP"
+                      },
+                      {
+                        "field": "data.flow.dest_port",
+                        "missing": "Unknown Port"
+                      }
+                    ],
+                    "size": 100
+                  },
+                  "aggs": {
+                    "start": {
+                      "min": {
+                        "field": "timestamp"
+                      }
+                    },
+                    "end": {
+                      "max": {
+                        "field": "timestamp"
+                      }
+                    },
+                    "count": {
+                      "value_count": {
+                        "field": "timestamp"
+                      }
+                    },
+                    "sample": {
+                      "top_hits": {
+                        "size": 1,
+                        "_source": [
+                          "data",
+                          "rule"
+                        ],
+                        "sort": [
+                          {
+                            "timestamp": {
+                              "order": "desc"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "trivy_vulnerabilities": {
+          "filter": {
+            "terms": {
+              "rule.groups": [
+                "trivy",
+                "vulnerability-detector"
+              ]
+            }
+          },
+          "aggs": {
+            "unique_images": {
+              "terms": {
+                "field": "data.image",
+                "missing": "Unknown Image",
+                "size": 50
+              },
+              "aggs": {
+                "unique_vulnerabilities": {
+                  "multi_terms": {
+                    "terms": [
+                      {
+                        "field": "data.vulnerability_id"
+                      },
+                      {
+                        "field": "data.pkg_name"
+                      },
+                      {
+                        "field": "data.severity"
+                      }
+                    ],
+                    "size": 200,
+                    "order": {
+                      "max_level": "desc"
+                    }
+                  },
+                  "aggs": {
+                    "max_level": {
+                      "max": {
+                        "field": "rule.level"
+                      }
+                    },
+                    "start": {
+                      "min": {
+                        "field": "timestamp"
+                      }
+                    },
+                    "end": {
+                      "max": {
+                        "field": "timestamp"
+                      }
+                    },
+                    "sample": {
+                      "top_hits": {
+                        "size": 1,
+                        "_source": [
+                          "data",
+                          "rule"
+                        ],
+                        "sort": [
+                          {
+                            "timestamp": {
+                              "order": "desc"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "falco_alerts": {
+          "filter": {
+            "term": {
+              "rule.groups": "falco"
+            }
+          },
+          "aggs": {
+            "falco_container": {
+              "filter": {
+                "term": {
+                  "rule.id": "100207"
+                }
+              },
+              "aggs": {
+                "unique_containers": {
+                  "terms": {
+                    "field": "data.output_fields.container.name",
+                    "missing": "Unknown Container",
+                    "size": 50
+                  },
+                  "aggs": {
+                    "unique_commands": {
+                      "multi_terms": {
+                        "terms": [
+                          {
+                            "field": "data.output_fields.user.name",
+                            "missing": "Unknown User"
+                          },
+                          {
+                            "field": "data.output_fields.proc.cmdline",
+                            "missing": "Unknown Command"
+                          }
+                        ],
+                        "size": 200
+                      },
+                      "aggs": {
+                        "start": {
+                          "min": {
+                            "field": "timestamp"
+                          }
+                        },
+                        "end": {
+                          "max": {
+                            "field": "timestamp"
+                          }
+                        },
+                        "count": {
+                          "value_count": {
+                            "field": "timestamp"
+                          }
+                        },
+                        "sample": {
+                          "top_hits": {
+                            "size": 1,
+                            "_source": [
+                              "data",
+                              "rule"
+                            ],
+                            "sort": [
+                              {
+                                "timestamp": {
+                                  "order": "desc"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "falco_host": {
+              "filter": {
+                "term": {
+                  "rule.id": "100208"
+                }
+              },
+              "aggs": {
+                "unique_sessions": {
+                  "terms": {
+                    "field": "data.output_fields.user.name",
+                    "missing": "Unknown User",
+                    "size": 50
+                  },
+                  "aggs": {
+                    "unique_commands": {
+                      "multi_terms": {
+                        "terms": [
+                          {
+                            "field": "data.output_fields.proc.cmdline",
+                            "missing": "Unknown Command"
+                          },
+                          {
+                            "field": "data.output_fields.proc.pname",
+                            "missing": "Unknown Parent"
+                          }
+                        ],
+                        "size": 200
+                      },
+                      "aggs": {
+                        "start": {
+                          "min": {
+                            "field": "timestamp"
+                          }
+                        },
+                        "end": {
+                          "max": {
+                            "field": "timestamp"
+                          }
+                        },
+                        "count": {
+                          "value_count": {
+                            "field": "timestamp"
+                          }
+                        },
+                        "sample": {
+                          "top_hits": {
+                            "size": 1,
+                            "_source": [
+                              "data",
+                              "rule"
+                            ],
+                            "sort": [
+                              {
+                                "timestamp": {
+                                  "order": "desc"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "other_alerts": {
+          "filter": {
+            "bool": {
+              "must_not": [
+                {
+                  "term": {
+                    "rule.groups": "suricata"
+                  }
+                },
+                {
+                  "terms": {
+                    "rule.groups": [
+                      "trivy",
+                      "vulnerability-detector"
+                    ]
+                  }
+                },
+                {
+                  "term": {
+                    "rule.groups": "falco"
+                  }
+                }
+              ]
+            }
+          },
+          "aggs": {
+            "unique_behaviors": {
+              "terms": {
+                "field": "rule.id",
+                "size": 200
+              },
+              "aggs": {
+                "start": {
+                  "min": {
+                    "field": "timestamp"
+                  }
+                },
+                "end": {
+                  "max": {
+                    "field": "timestamp"
+                  }
+                },
+                "count": {
+                  "value_count": {
+                    "field": "timestamp"
+                  }
+                },
+                "sample": {
+                  "top_hits": {
+                    "size": 1,
+                    "_source": [
+                      "data",
+                      "rule"
+                    ],
+                    "sort": [
+                      {
+                        "timestamp": {
+                          "order": "desc"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

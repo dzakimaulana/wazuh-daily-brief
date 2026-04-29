@@ -1,0 +1,48 @@
+[
+    {
+        "output": {
+            "executive_summary": "Selama 24 jam terakhir, tidak ada aktivitas penyerangan signifikan terdeteksi pada lingkungan ini. Mayoritas temuan berkaitan dengan aktivitas sistem dan administrasi yang wajar serta sejumlah besar kerentanan tingkat kritis pada beberapa image container yang perlu segera diprioritaskan untuk remediasi.",
+            "overall_threat_level": "Medium",
+            "endpoint_reports": [
+                {
+                    "agent_name": "Endpoint-01 (ID: 001)",
+                    "threat_level": "Medium",
+                    "endpoint_summary": "Tidak ditemukan aktivitas penyerang aktif; semua aktivitas host berupa proses sistem dan pengguna, serta akses SSH sukses yang wajar. Namun, terdapat image Docker dengan ratusan kerentanan kritis di lingkungan ini yang perlu segera ditangani.",
+                    "attackers": [],
+                    "vulnerabilities": [
+                        {
+                            "image_or_service": "vulhub/postgres:10.7",
+                            "vulnerability_summary": "Memiliki 264 kerentanan termasuk beberapa dengan tingkat KEKRITISAN (CRITICAL), seperti buffer overflow dan remote command execution.",
+                            "wazuh_query": "rule.groups:\"trivy_container_scan\" AND data.image:\"vulhub/postgres:10.7\""
+                        },
+                        {
+                            "image_or_service": "vulhub/php:8.1-backdoor",
+                            "vulnerability_summary": "Terdapat 101 kerentanan termasuk CRITICAL dan HIGH severity, termasuk use-after-free bug serta buffer overflows.",
+                            "wazuh_query": "rule.groups:\"trivy_container_scan\" AND data.image:\"vulhub/php:8.1-backdoor\""
+                        }
+                    ],
+                    "recommendations": [
+                        "Segera lakukan update/pembaruan image Docker vulhub/postgres:10.7 dan vulhub/php:8.1-backdoor dengan versi terbaru yang telah menambal kerentanan kritis.",
+                        "Audit akses user 'root' dan 'target-dzaki' untuk memastikan tidak terjadi eskalasi hak akses tidak sah.",
+                        "Monitor dan hardening konfigurasi sudo, PAM, dan SSH pada mesin ini.",
+                        "Review seluruh image container untuk memastikan tidak ada layanan kritis berjalan dengan kerentanan terbuka.",
+                        "Lakukan penilaian dan update paket-paket penting seperti exim4, openssl, glibc, libxml2, dan python berdasarkan hasil scan Trivy."
+                    ]
+                },
+                {
+                    "agent_name": "wazuh-dzaki (ID: 000)",
+                    "threat_level": "Low",
+                    "endpoint_summary": "Tidak ada bukti aktivitas penyerangan; hanya terdapat aktivitas login, sudo, serta sedikit kegagalan login yang tampak sebagai aktivitas user biasa.",
+                    "attackers": [],
+                    "vulnerabilities": [],
+                    "recommendations": [
+                        "Monitor aktivitas user terutama terkait event 'sudo' ke root.",
+                        "Amankan kebijakan login dan audit log PAM untuk mendeteksi anomali secara dini.",
+                        "Evaluasi kegagalan login PAM untuk memastikan tidak ada upaya brute force tersembunyi."
+                    ]
+                }
+            ],
+            "background_noise": "Terdapat beberapa event login, sudo, serta update paket dan proses sistem otomasi (cron, update-motd, release check) yang berulang dan volume cukup besar, namun tidak ditemukan indikator serangan nyata dalam log."
+        }
+    }
+]

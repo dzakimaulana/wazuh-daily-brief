@@ -1,0 +1,47 @@
+# Your custom rules!
+
+# ==============================================================================
+# 1. CONTAINER AUDIT RULE
+# Priority: WARNING (Assumes immutable infrastructure where exec is anomalous)
+# ==============================================================================
+- rule: Container Command Execution
+  desc: Detects any command executed inside a Docker container
+  condition: >
+    spawned_process and
+    container.id != "host" and
+    proc.name != "runc" and
+    proc.name != "containerd-shim"
+  output: >
+    Command executed in container (user=%user.name container_name=%container.name
+    image=%container.image.repository cmdline=%proc.cmdline)
+  priority: WARNING
+  tags: [container, execution, audit, mitre_execution]
+
+# ==============================================================================
+# 2. HOST AUDIT RULE
+# Priority: INFO (Human-initiated interactive sessions only)
+#
+# Key filter: user.loginuid != -1
+# Falco represents user.loginuid as int64. Linux kernel sets loginuid to
+# 4294967295 (UINT32_MAX) for processes with no interactive session, which
+# Falco displays as -1 in signed int64 representation.
+# Daemon/infra processes (systemd, dockerd, snapd, wazuh-logcollec, etc.)
+# always have loginuid = -1 and are automatically excluded by this filter.
+# Real users (SSH login, su, sudo) retain their original positive loginuid
+# (e.g. 1000). This is a kernel-guaranteed distinction — not a heuristic.
+# ==============================================================================
+- rule: Host Command Execution
+  desc: >
+    Log commands from interactive sessions only (SSH, console login).
+    Excludes all daemon and Docker infrastructure processes via loginuid filter.
+  condition: >
+    spawned_process and
+    container.id = "host" and
+    user.loginuid != -1 and
+    (user.name in (root, "www-data") or user.uid >= 1000)
+  output: >
+    Host command execution
+    (user=%user.name uid=%user.uid loginuid=%user.loginuid
+     cmdline=%proc.cmdline pid=%proc.pid parent=%proc.pname)
+  priority: INFO
+  tags: [host, execution, audit]

@@ -1,0 +1,343 @@
+{
+  "name": "[Main] Wazuh: Generate Daily AI Security Report (Schedule)",
+  "nodes": [
+    {
+      "parameters": {
+        "url": "https://10.33.109.185:9200/wazuh-alerts-*/_search",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBasicAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"size\": 0,\n  \"query\": {\n    \"bool\": {\n      \"must\": [\n        {\n          \"range\": {\n            \"timestamp\": {\n              \"gte\": \"now-14h\",\n              \"lte\": \"now\"\n            }\n          }\n        },\n        {\n          \"range\": {\n            \"rule.level\": {\n              \"gte\": 3\n            }\n          }\n        }\n      ]\n    }\n  },\n  \"aggs\": {\n    \"assets\": {\n      \"multi_terms\": {\n        \"terms\": [\n          {\n            \"field\": \"agent.id\"\n          },\n          {\n            \"field\": \"agent.name\"\n          }\n        ],\n        \"size\": 100\n      },\n      \"aggs\": {\n        \"suricata_attacks\": {\n          \"filter\": {\n            \"term\": {\n              \"rule.groups\": \"suricata\"\n            }\n          },\n          \"aggs\": {\n            \"unique_src_ips\": {\n              \"terms\": {\n                \"field\": \"data.flow.src_ip\",\n                \"missing\": \"Unknown IP\",\n                \"size\": 200\n              },\n              \"aggs\": {\n                \"unique_network_flows\": {\n                  \"multi_terms\": {\n                    \"terms\": [\n                      {\n                        \"field\": \"rule.description\"\n                      },\n                      {\n                        \"field\": \"data.flow.dest_ip\",\n                        \"missing\": \"Unknown IP\"\n                      },\n                      {\n                        \"field\": \"data.flow.dest_port\",\n                        \"missing\": \"Unknown Port\"\n                      }\n                    ],\n                    \"size\": 100\n                  },\n                  \"aggs\": {\n                    \"start\": {\n                      \"min\": {\n                        \"field\": \"timestamp\"\n                      }\n                    },\n                    \"end\": {\n                      \"max\": {\n                        \"field\": \"timestamp\"\n                      }\n                    },\n                    \"count\": {\n                      \"value_count\": {\n                        \"field\": \"timestamp\"\n                      }\n                    },\n                    \"sample\": {\n                      \"top_hits\": {\n                        \"size\": 1,\n                        \"_source\": [\n                          \"data\",\n                          \"rule\"\n                        ],\n                        \"sort\": [\n                          {\n                            \"timestamp\": {\n                              \"order\": \"desc\"\n                            }\n                          }\n                        ]\n                      }\n                    }\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"trivy_vulnerabilities\": {\n          \"filter\": {\n            \"terms\": {\n              \"rule.groups\": [\n                \"trivy\",\n                \"vulnerability-detector\"\n              ]\n            }\n          },\n          \"aggs\": {\n            \"unique_images\": {\n              \"terms\": {\n                \"field\": \"data.image\",\n                \"missing\": \"Unknown Image\",\n                \"size\": 50\n              },\n              \"aggs\": {\n                \"unique_vulnerabilities\": {\n                  \"multi_terms\": {\n                    \"terms\": [\n                      {\n                        \"field\": \"data.vulnerability_id\"\n                      },\n                      {\n                        \"field\": \"data.pkg_name\"\n                      },\n                      {\n                        \"field\": \"data.severity\"\n                      }\n                    ],\n                    \"size\": 200,\n                    \"order\": {\n                      \"max_level\": \"desc\"\n                    }\n                  },\n                  \"aggs\": {\n                    \"max_level\": {\n                      \"max\": {\n                        \"field\": \"rule.level\"\n                      }\n                    },\n                    \"start\": {\n                      \"min\": {\n                        \"field\": \"timestamp\"\n                      }\n                    },\n                    \"end\": {\n                      \"max\": {\n                        \"field\": \"timestamp\"\n                      }\n                    },\n                    \"sample\": {\n                      \"top_hits\": {\n                        \"size\": 1,\n                        \"_source\": [\n                          \"data\",\n                          \"rule\"\n                        ],\n                        \"sort\": [\n                          {\n                            \"timestamp\": {\n                              \"order\": \"desc\"\n                            }\n                          }\n                        ]\n                      }\n                    }\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"falco_alerts\": {\n          \"filter\": {\n            \"term\": {\n              \"rule.groups\": \"falco\"\n            }\n          },\n          \"aggs\": {\n            \"falco_container\": {\n              \"filter\": {\n                \"term\": {\n                  \"rule.id\": \"100207\"\n                }\n              },\n              \"aggs\": {\n                \"unique_containers\": {\n                  \"terms\": {\n                    \"field\": \"data.output_fields.container.name\",\n                    \"missing\": \"Unknown Container\",\n                    \"size\": 50\n                  },\n                  \"aggs\": {\n                    \"unique_commands\": {\n                      \"multi_terms\": {\n                        \"terms\": [\n                          {\n                            \"field\": \"data.output_fields.user.name\",\n                            \"missing\": \"Unknown User\"\n                          },\n                          {\n                            \"field\": \"data.output_fields.proc.cmdline\",\n                            \"missing\": \"Unknown Command\"\n                          }\n                        ],\n                        \"size\": 200\n                      },\n                      \"aggs\": {\n                        \"start\": {\n                          \"min\": {\n                            \"field\": \"timestamp\"\n                          }\n                        },\n                        \"end\": {\n                          \"max\": {\n                            \"field\": \"timestamp\"\n                          }\n                        },\n                        \"count\": {\n                          \"value_count\": {\n                            \"field\": \"timestamp\"\n                          }\n                        },\n                        \"sample\": {\n                          \"top_hits\": {\n                            \"size\": 1,\n                            \"_source\": [\n                              \"data\",\n                              \"rule\"\n                            ],\n                            \"sort\": [\n                              {\n                                \"timestamp\": {\n                                  \"order\": \"desc\"\n                                }\n                              }\n                            ]\n                          }\n                        }\n                      }\n                    }\n                  }\n                }\n              }\n            },\n            \"falco_host\": {\n              \"filter\": {\n                \"term\": {\n                  \"rule.id\": \"100208\"\n                }\n              },\n              \"aggs\": {\n                \"unique_sessions\": {\n                  \"terms\": {\n                    \"field\": \"data.output_fields.user.name\",\n                    \"missing\": \"Unknown User\",\n                    \"size\": 50\n                  },\n                  \"aggs\": {\n                    \"unique_commands\": {\n                      \"multi_terms\": {\n                        \"terms\": [\n                          {\n                            \"field\": \"data.output_fields.proc.cmdline\",\n                            \"missing\": \"Unknown Command\"\n                          },\n                          {\n                            \"field\": \"data.output_fields.proc.pname\",\n                            \"missing\": \"Unknown Parent\"\n                          }\n                        ],\n                        \"size\": 200\n                      },\n                      \"aggs\": {\n                        \"start\": {\n                          \"min\": {\n                            \"field\": \"timestamp\"\n                          }\n                        },\n                        \"end\": {\n                          \"max\": {\n                            \"field\": \"timestamp\"\n                          }\n                        },\n                        \"count\": {\n                          \"value_count\": {\n                            \"field\": \"timestamp\"\n                          }\n                        },\n                        \"sample\": {\n                          \"top_hits\": {\n                            \"size\": 1,\n                            \"_source\": [\n                              \"data\",\n                              \"rule\"\n                            ],\n                            \"sort\": [\n                              {\n                                \"timestamp\": {\n                                  \"order\": \"desc\"\n                                }\n                              }\n                            ]\n                          }\n                        }\n                      }\n                    }\n                  }\n                }\n              }\n            }\n          }\n        },\n        \"other_alerts\": {\n          \"filter\": {\n            \"bool\": {\n              \"must_not\": [\n                {\n                  \"term\": {\n                    \"rule.groups\": \"suricata\"\n                  }\n                },\n                {\n                  \"terms\": {\n                    \"rule.groups\": [\n                      \"trivy\",\n                      \"vulnerability-detector\"\n                    ]\n                  }\n                },\n                {\n                  \"term\": {\n                    \"rule.groups\": \"falco\"\n                  }\n                }\n              ]\n            }\n          },\n          \"aggs\": {\n            \"unique_behaviors\": {\n              \"terms\": {\n                \"field\": \"rule.id\",\n                \"size\": 200\n              },\n              \"aggs\": {\n                \"start\": {\n                  \"min\": {\n                    \"field\": \"timestamp\"\n                  }\n                },\n                \"end\": {\n                  \"max\": {\n                    \"field\": \"timestamp\"\n                  }\n                },\n                \"count\": {\n                  \"value_count\": {\n                    \"field\": \"timestamp\"\n                  }\n                },\n                \"sample\": {\n                  \"top_hits\": {\n                    \"size\": 1,\n                    \"_source\": [\n                      \"data\",\n                      \"rule\"\n                    ],\n                    \"sort\": [\n                      {\n                        \"timestamp\": {\n                          \"order\": \"desc\"\n                        }\n                      }\n                    ]\n                  }\n                }\n              }\n            }\n          }\n        }\n      }\n    }\n  }\n}",
+        "options": {
+          "allowUnauthorizedCerts": true
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        224,
+        64
+      ],
+      "id": "763ff006-c09e-4068-86c0-22b0f8d03ec1",
+      "name": "Wazuh Indexer - Get Alerts",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "httpBasicAuth": {
+          "id": "2M7UeJ9Ux39Gygxt",
+          "name": "Wazuh Indexer"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the Elasticsearch aggregations from the previous node\nconst aggregations = $input.first().json.aggregations;\n\n// If there are no assets/alerts, return an empty message\nif (!aggregations || !aggregations.assets || !aggregations.assets.buckets || aggregations.assets.buckets.length === 0) {\n    return [{ json: { yaml_report: \"No alerts found in the last 24 hours.\" } }];\n}\n\nlet yamlOutput = \"\";\n\naggregations.assets.buckets.forEach(agentBucket => {\n    const agentName = agentBucket.key[1] || agentBucket.key[0] || \"Unknown Agent\";\n    const agentId = agentBucket.key[0] || \"Unknown ID\";\n\n    yamlOutput += `agent: ${agentName} (ID: ${agentId})\\n`;\n\n    // Helper: extract MITRE context from a Wazuh rule object\n    const getMitreContext = (rule) => {\n        if (rule?.mitre?.tactic && rule?.mitre?.id) {\n            return `${rule.mitre.tactic[0]} (${rule.mitre.id[0]})`;\n        }\n        return \"\";\n    };\n\n    // Helper: extract GeoIP context (if Indexer enriches IPs)\n    const getGeoIpContext = (data) => {\n        if (data?.srcgeoip?.country_name) {\n            let geoInfo = data.srcgeoip.country_name;\n            if (data.srcgeoip.city_name) geoInfo = `${data.srcgeoip.city_name}, ${geoInfo}`;\n            return geoInfo;\n        }\n        return \"\";\n    };\n\n    // Helper: safely get event count (prefers explicit count agg, falls back to doc_count)\n    const getCount = (bucket) => bucket.count?.value ?? bucket.doc_count ?? 0;\n\n    // ============================================================\n    // 1. SURICATA ATTACKS\n    // Stream: suricata_attacks → unique_src_ips → unique_network_flows\n    // Key fields: key[0]=rule.description, key[1]=dest_ip, key[2]=dest_port\n    // ============================================================\n    const suricataIpBuckets = (agentBucket.suricata_attacks?.unique_src_ips?.buckets || []).slice(0, 10);\n    if (suricataIpBuckets.length > 0) {\n        yamlOutput += `  suricata_attacks:\\n`;\n        suricataIpBuckets.forEach(srcIpBucket => {\n            yamlOutput += `    - source_ip: ${srcIpBucket.key}\\n`;\n\n            // Extract GeoIP from first flow sample\n            const firstFlow = srcIpBucket.unique_network_flows?.buckets?.[0];\n            if (firstFlow?.sample?.hits?.hits?.length > 0) {\n                const geoStr = getGeoIpContext(firstFlow.sample.hits.hits[0]._source.data);\n                if (geoStr) yamlOutput += `      source_geo: \"${geoStr}\"\\n`;\n            }\n\n            yamlOutput += `      total_flows: ${srcIpBucket.doc_count}\\n`;\n\n            const flows = (srcIpBucket.unique_network_flows?.buckets || []).slice(0, 15);\n            if (flows.length > 0) {\n                yamlOutput += `      events:\\n`;\n                flows.forEach(flow => {\n                    yamlOutput += `        - rule_description: \"${flow.key[0]}\"\\n`;\n                    yamlOutput += `          dest_ip: ${flow.key[1]}\\n`;\n                    yamlOutput += `          dest_port: ${flow.key[2]}\\n`;\n\n                    if (flow.sample?.hits?.hits?.length > 0) {\n                        const sampleSource = flow.sample.hits.hits[0]._source;\n                        const mitreStr = getMitreContext(sampleSource.rule);\n                        if (mitreStr) yamlOutput += `          mitre_attack: \"${mitreStr}\"\\n`;\n                        if (sampleSource.data?.http?.url) {\n                            yamlOutput += `          http_url: \"${sampleSource.data.http.url}\"\\n`;\n                        }\n                        if (Array.isArray(sampleSource.data?.alert?.metadata?.cve) && sampleSource.data.alert.metadata.cve.length > 0) {\n                            yamlOutput += `          cve_reference: \"${sampleSource.data.alert.metadata.cve.join(\", \")}\"\\n`;\n                        }\n                    }\n\n                    yamlOutput += `          count: ${getCount(flow)}\\n`;\n                    yamlOutput += `          first_seen: ${flow.start?.value_as_string || \"Unknown\"}\\n`;\n                    yamlOutput += `          last_seen: ${flow.end?.value_as_string || \"Unknown\"}\\n`;\n                });\n            }\n        });\n    }\n\n    // ============================================================\n    // 2. TRIVY VULNERABILITIES\n    // Stream: trivy_vulnerabilities → unique_images → unique_vulnerabilities\n    // Key fields: key[0]=vulnerability_id, key[1]=pkg_name, key[2]=severity\n    // New fields in sample: cvss_score (direct), fixed_version\n    // ============================================================\n    const vulnerabilityBuckets = agentBucket.trivy_vulnerabilities?.unique_images?.buckets || [];\n    if (vulnerabilityBuckets.length > 0) {\n        yamlOutput += `  vulnerabilities:\\n`;\n        vulnerabilityBuckets.forEach(imageBucket => {\n            const targetName = imageBucket.key === \"Unknown Image\" ? \"Host Package\" : imageBucket.key;\n            yamlOutput += `    - target: \"${targetName}\"\\n`;\n            yamlOutput += `      total_vulnerabilities: ${imageBucket.doc_count}\\n`;\n\n            const vulns = imageBucket.unique_vulnerabilities?.buckets || [];\n            if (vulns.length > 0) {\n                yamlOutput += `      cves:\\n`;\n\n                const maxVulns = 10;\n                const topVulns = vulns.slice(0, maxVulns);\n                const omittedCount = vulns.length - topVulns.length;\n\n                topVulns.forEach(vuln => {\n                    // key = [vulnerability_id, pkg_name, severity]\n                    const vulnerabilityId = vuln.key[0];\n                    const packageName = vuln.key[1] || \"Unknown Package\";\n                    const severity = vuln.key[2] || \"UNKNOWN\";\n\n                    let title = \"Unknown Title\";\n                    let installedVersion = \"Unknown\";\n                    let fixedVersion = \"No fix available\";\n                    let cvssScore = \"\";\n\n                    if (vuln.sample?.hits?.hits?.length > 0) {\n                        const d = vuln.sample.hits.hits[0]._source.data;\n                        title = d?.title || \"Unknown Title\";\n                        installedVersion = d?.installed_version || \"Unknown\";\n                        fixedVersion = d?.fixed_version || \"No fix available\";\n                        if (d?.cvss_score != null) cvssScore = ` (CVSS: ${d.cvss_score})`;\n                    }\n\n                    yamlOutput += `        - vulnerability_id: \"${vulnerabilityId}\"\\n`;\n                    yamlOutput += `          package: \"${packageName}\"\\n`;\n                    yamlOutput += `          installed_version: \"${installedVersion}\"\\n`;\n                    yamlOutput += `          fixed_version: \"${fixedVersion}\"\\n`;\n                    yamlOutput += `          severity: \"${severity}${cvssScore}\"\\n`;\n                    yamlOutput += `          description: \"${title}\"\\n`;\n                    yamlOutput += `          count: ${getCount(vuln)}\\n`;\n                    yamlOutput += `          first_seen: ${vuln.start?.value_as_string || \"Unknown\"}\\n`;\n                    yamlOutput += `          last_seen: ${vuln.end?.value_as_string || \"Unknown\"}\\n`;\n                });\n\n                if (omittedCount > 0) {\n                    yamlOutput += `        - note: \"+ ${omittedCount} more vulnerabilities omitted to save AI tokens.\"\\n`;\n                }\n            }\n        });\n    }\n\n    // ============================================================\n    // 3. FALCO — CONTAINER BEHAVIOR (rule 100207)\n    // Stream: falco_alerts → falco_container → unique_containers → unique_commands\n    // Key fields: container.key=container.name\n    //             command.key[0]=user.name, command.key[1]=proc.cmdline\n    // ============================================================\n    const falcoContainerBuckets = (agentBucket.falco_alerts?.falco_container?.unique_containers?.buckets || []).slice(0, 20);\n    if (falcoContainerBuckets.length > 0) {\n        yamlOutput += `  falco_container:\\n`;\n        falcoContainerBuckets.forEach(container => {\n            const containerName = container.key || \"Unknown Container\";\n            yamlOutput += `    - container_name: \"${containerName}\"\\n`;\n            yamlOutput += `      total_commands: ${container.doc_count}\\n`;\n\n            const commands = (container.unique_commands?.buckets || []).slice(0, 20);\n            if (commands.length > 0) {\n                yamlOutput += `      commands:\\n`;\n                commands.forEach(cmd => {\n                    // key = [user.name, proc.cmdline]\n                    const user = cmd.key[0] || \"Unknown User\";\n                    const cmdline = cmd.key[1] || \"Unknown Command\";\n\n                    let mitreStr = \"\";\n                    if (cmd.sample?.hits?.hits?.length > 0) {\n                        mitreStr = getMitreContext(cmd.sample.hits.hits[0]._source.rule);\n                    }\n\n                    yamlOutput += `        - user: \"${user}\"\\n`;\n                    yamlOutput += `          command: \"${cmdline}\"\\n`;\n                    if (mitreStr) yamlOutput += `          mitre_attack: \"${mitreStr}\"\\n`;\n                    yamlOutput += `          count: ${getCount(cmd)}\\n`;\n                    yamlOutput += `          first_seen: ${cmd.start?.value_as_string || \"Unknown\"}\\n`;\n                    yamlOutput += `          last_seen: ${cmd.end?.value_as_string || \"Unknown\"}\\n`;\n                });\n            }\n        });\n    }\n\n    // ============================================================\n    // 4. FALCO — HOST BEHAVIOR (rule 100208)\n    // Stream: falco_alerts → falco_host → unique_sessions → unique_commands\n    // Key fields: session.key=user.name\n    //             command.key[0]=proc.cmdline, command.key[1]=proc.pname\n    // Note: loginuid from sample confirms interactive session (>= 0 = human, -1 = daemon)\n    // ============================================================\n    const falcoHostBuckets = (agentBucket.falco_alerts?.falco_host?.unique_sessions?.buckets || []).slice(0, 10);\n    if (falcoHostBuckets.length > 0) {\n        yamlOutput += `  falco_host:\\n`;\n        falcoHostBuckets.forEach(session => {\n            const userName = session.key || \"Unknown User\";\n            yamlOutput += `    - user: \"${userName}\"\\n`;\n            yamlOutput += `      total_commands: ${session.doc_count}\\n`;\n\n            const commands = (session.unique_commands?.buckets || []).slice(0, 20);\n            if (commands.length > 0) {\n                yamlOutput += `      commands:\\n`;\n                commands.forEach(cmd => {\n                    // key = [proc.cmdline, proc.pname]\n                    const cmdline = cmd.key[0] || \"Unknown Command\";\n                    const parent = cmd.key[1] || \"Unknown Parent\";\n\n                    let mitreStr = \"\";\n                    let loginuid = \"\";\n                    if (cmd.sample?.hits?.hits?.length > 0) {\n                        const sampleSource = cmd.sample.hits.hits[0]._source;\n                        mitreStr = getMitreContext(sampleSource.rule);\n                        const uid = sampleSource.data?.output_fields?.user?.loginuid;\n                        if (uid != null) loginuid = String(uid);\n                    }\n\n                    yamlOutput += `        - command: \"${cmdline}\"\\n`;\n                    yamlOutput += `          parent: \"${parent}\"\\n`;\n                    if (loginuid) yamlOutput += `          loginuid: \"${loginuid}\"\\n`;\n                    if (mitreStr) yamlOutput += `          mitre_attack: \"${mitreStr}\"\\n`;\n                    yamlOutput += `          count: ${getCount(cmd)}\\n`;\n                    yamlOutput += `          first_seen: ${cmd.start?.value_as_string || \"Unknown\"}\\n`;\n                    yamlOutput += `          last_seen: ${cmd.end?.value_as_string || \"Unknown\"}\\n`;\n                });\n            }\n        });\n    }\n\n    // ============================================================\n    // 5. OTHER ALERTS (catch-all: FIM, Authentication, etc.)\n    // Stream: other_alerts → unique_behaviors (grouped by rule.id)\n    // ============================================================\n    const otherBuckets = (agentBucket.other_alerts?.unique_behaviors?.buckets || []).slice(0, 20);\n    if (otherBuckets.length > 0) {\n        yamlOutput += `  other_alerts:\\n`;\n        otherBuckets.forEach(behavior => {\n            let desc = \"Unknown Rule\";\n            let ruleId = \"Unknown ID\";\n            let mitreStr = \"\";\n\n            if (behavior.sample?.hits?.hits?.length > 0) {\n                const sampleSource = behavior.sample.hits.hits[0]._source;\n                desc = sampleSource.rule.description;\n                ruleId = sampleSource.rule.id;\n                mitreStr = getMitreContext(sampleSource.rule);\n            }\n\n            yamlOutput += `    - rule_id: ${ruleId}\\n`;\n            yamlOutput += `      rule_description: \"${desc}\"\\n`;\n            if (mitreStr) yamlOutput += `      mitre_attack: \"${mitreStr}\"\\n`;\n            yamlOutput += `      count: ${getCount(behavior)}\\n`;\n            yamlOutput += `      first_seen: ${behavior.start?.value_as_string || \"Unknown\"}\\n`;\n            yamlOutput += `      last_seen: ${behavior.end?.value_as_string || \"Unknown\"}\\n`;\n        });\n    }\n\n    yamlOutput += `\\n`;\n});\n\nreturn [{\n    json: {\n        yaml_report: yamlOutput\n    }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        64
+      ],
+      "id": "effc8292-a523-4074-ad7e-c0f0051e6891",
+      "name": "Convert JSON to YAML"
+    },
+    {
+      "parameters": {
+        "jsCode": "/**\n * n8n Code Node: Generate Professional HTML Security Report\n *\n * Instructions:\n * 1. Add a \"Code\" node AFTER the AI Agent / Structured Output Parser node.\n * 2. Set Mode to \"Run Once for Each Item\".\n * 3. Paste this entire script into the Code box.\n * 4. Connect the output `html_report` field to an Email node, Telegram, or a PDF converter.\n */\n\n// --- 1. Parse Input ---\nlet rawData = $input.item.json.output || $input.item.json;\nlet aiData = {};\nif (typeof rawData === 'string') {\n  try {\n    rawData = rawData.replace(/^```json\\s*/i, '').replace(/\\s*```$/i, '').trim();\n    aiData = JSON.parse(rawData);\n  } catch (e) {\n    throw new Error(\"Failed to parse AI output into JSON. Ensure the AI node outputs strict JSON.\");\n  }\n} else {\n  aiData = rawData;\n}\n\n// --- 2. Helpers ---\nconst reportDate = new Date().toLocaleDateString('id-ID', {\n  weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'\n});\nconst reportTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', timeZoneName: 'short' });\n\nconst threatColor = {\n  Critical: { bg: '#FEF2F2', border: '#DC2626', badge: '#DC2626', text: '#FFFFFF' },\n  High:     { bg: '#FFF7ED', border: '#F97316', badge: '#F97316', text: '#FFFFFF' },\n  Medium:   { bg: '#FEFCE8', border: '#EAB308', badge: '#EAB308', text: '#FFFFFF' },\n  Low:      { bg: '#ECFDF5', border: '#10B981', badge: '#10B981', text: '#FFFFFF' },\n};\nconst getThreatColor = (level) => threatColor[level] || { bg: '#F8FAFC', border: '#CBD5E0', badge: '#64748B', text: '#FFFFFF' };\n\n// Badge HTML helper\nconst badge = (level) => {\n  const c = getThreatColor(level);\n  return `<span style=\"display:inline-block;padding:3px 10px;font-size:11px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;background:${c.badge};color:${c.text};border-radius:3px;\">${level || 'N/A'}</span>`;\n};\n\n// --- 3. Compute Summary Metrics ---\nlet totalAttackers = 0;\nlet totalVulnImages = 0;\nlet genuineThreats = 0;\nlet falsePositives = 0;\nlet critical = 0, high = 0, medium = 0, low = 0;\n\n(aiData.endpoint_reports || []).forEach(ep => {\n  const level = ep.threat_level || '';\n  if (level === 'Critical') critical++;\n  else if (level === 'High') high++;\n  else if (level === 'Medium') medium++;\n  else low++;\n  (ep.attackers || []).forEach(a => {\n    totalAttackers++;\n    if (a.is_likely_false_positive) falsePositives++; else genuineThreats++;\n  });\n  totalVulnImages += (ep.vulnerabilities || []).length;\n});\nconst totalEndpoints = (aiData.endpoint_reports || []).length;\n\n// --- 4. Build Endpoint Sections HTML ---\nlet endpointsHtml = '';\n(aiData.endpoint_reports || []).forEach((ep, epIdx) => {\n  const tc = getThreatColor(ep.threat_level);\n\n  // --- Attackers ---\n  let attackersSection = `\n    <div style=\"padding:16px 20px;font-size:13px;color:#94A3B8;font-style:italic;background:#F8FAFC;border-top:1px solid #E2E8F0;\">\n      ✓ Tidak ditemukan indikator penyerang aktif pada endpoint ini.\n    </div>`;\n\n  if (ep.attackers && ep.attackers.length > 0) {\n    attackersSection = ep.attackers.map((a, idx) => {\n      const isFP = a.is_likely_false_positive;\n      const isSuccess = a.was_it_successful;\n      const cardBorder = isFP ? '#F59E0B' : '#FF3B3B';\n      const cardBg    = isFP ? '#FFFBEB' : '#FFF8F8';\n      const statusLabel = isSuccess\n        ? `<span style=\"color:#FF3B3B;font-weight:700;\">⚠ Berhasil — Tindakan Segera Diperlukan</span>`\n        : `<span style=\"color:#00C853;font-weight:600;\">✓ Diblokir / Tidak Berhasil</span>`;\n      const fpLabel = isFP\n        ? `<span style=\"color:#F59E0B;font-weight:700;\">⚠ Kemungkinan False Positive</span>`\n        : `<span style=\"color:#FF3B3B;font-weight:700;\">⚡ Ancaman Nyata</span>`;\n\n      return `\n        <div style=\"border:1px solid ${cardBorder};background:${cardBg};margin:12px 20px;border-radius:6px;overflow:hidden;\">\n          <div style=\"background:${cardBorder};padding:8px 16px;display:flex;justify-content:space-between;align-items:center;\">\n            <span style=\"color:#FFFFFF;font-size:12px;font-weight:700;letter-spacing:0.5px;text-transform:uppercase;\">\n              Penyerang #${idx + 1}\n            </span>\n            <span style=\"color:#FFFFFF;font-size:11px;opacity:0.9;font-family:'Courier New',monospace;\">\n              ${a.who_attacker_identity || 'Unknown Indicator'}\n            </span>\n          </div>\n          <div style=\"padding:16px;\">\n            <div style=\"display:grid;grid-template-columns:1fr 1fr;gap:14px;\">\n              <div>\n                <div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;\">Klasifikasi (WHAT)</div>\n                <div style=\"font-size:13px;color:#1E293B;line-height:1.5;\">${a.what_incident_classification || '—'}</div>\n              </div>\n              <div>\n                <div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;\">Target Aset (WHERE)</div>\n                <div style=\"font-size:13px;color:#1E293B;line-height:1.5;\">${a.where_target_asset || '—'}</div>\n              </div>\n              <div style=\"grid-column:1 / -1;\">\n                <div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;\">Kronologi & Metode (HOW)</div>\n                <div style=\"font-size:13px;color:#1E293B;line-height:1.5;\">${a.how_attack_chronology || '—'}</div>\n              </div>\n              <div>\n                <div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;\">Taktik MITRE (WHY)</div>\n                <div style=\"font-size:12px;color:#4ADE80;background:#0F172A;padding:6px 10px;border-radius:4px;display:inline-block;\">${a.why_mitre_objective || '—'}</div>\n              </div>\n              <div>\n                <div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#94A3B8;margin-bottom:4px;\">Waktu Terdeteksi (WHEN)</div>\n                <div style=\"font-size:13px;color:#1E293B;line-height:1.5;\">${a.when_attack_timeline || '—'}</div>\n              </div>\n              <div style=\"grid-column:1 / -1;margin-top:4px;border-top:1px solid #E2E8F0;padding-top:12px;\">\n                <div style=\"display:flex;gap:16px;\">\n                  <div style=\"font-size:13px;\">${statusLabel}</div>\n                  <div style=\"font-size:13px;\">${fpLabel}</div>\n                </div>\n              </div>\n            </div>\n            ${a.false_positive_reasoning ? `\n            <div style=\"margin-top:10px;padding:10px 14px;background:rgba(0,0,0,0.04);border-radius:4px;font-size:12px;color:#64748B;line-height:1.5;\">\n              <strong>Analisis:</strong> ${a.false_positive_reasoning}\n            </div>` : ''}\n            ${a.success_reasoning ? `\n            <div style=\"margin-top:6px;padding:10px 14px;background:rgba(0,0,0,0.04);border-radius:4px;font-size:12px;color:#64748B;line-height:1.5;\">\n              <strong>Penilaian Keberhasilan:</strong> ${a.success_reasoning}\n            </div>` : ''}\n          </div>\n        </div>`;\n    }).join('');\n  }\n\n  // --- Vulnerabilities ---\n  let vulnSection = '';\n  if (ep.vulnerabilities && ep.vulnerabilities.length > 0) {\n    const vulnCards = ep.vulnerabilities.map(v => `\n      <div style=\"padding:14px 20px;border-bottom:1px solid #FEE2E2;background:#FFF8F8;\">\n        <div style=\"display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;\">\n          <span style=\"font-family:'Courier New',monospace;font-size:12px;font-weight:700;color:#DC2626;background:#FEE2E2;padding:3px 8px;border-radius:3px;\">\n            ${v.image_or_service || '—'}\n          </span>\n        </div>\n        <div style=\"font-size:13px;color:#374151;margin-bottom:10px;\">${v.vulnerability_summary || '—'}</div>\n        <div style=\"background:#0F172A;border-radius:4px;padding:8px 12px;font-family:'Courier New',monospace;font-size:11px;line-height:1.6;\">\n          <span style=\"color:#64748B;\"># Wazuh Discover Query</span><br>\n          <span style=\"color:#4ADE80;\">${v.wazuh_query || '—'}</span>\n        </div>\n      </div>`).join('');\n    vulnSection = `\n      <div style=\"border-top:1px solid #E2E8F0;\">\n        <div style=\"padding:12px 20px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#DC2626;background:#FFF8F8;border-bottom:1px solid #FEE2E2;\">\n          🔴 Kerentanan Terdeteksi\n        </div>\n        ${vulnCards}\n      </div>`;\n  }\n\n  // --- Recommendations ---\n  let recsSection = '';\n  if (ep.recommendations && ep.recommendations.length > 0) {\n    const recItems = ep.recommendations.map((r, i) => `\n      <div style=\"display:flex;gap:12px;padding:10px 0;border-bottom:1px solid #F1F5F9;align-items:flex-start;\">\n        <span style=\"flex-shrink:0;width:22px;height:22px;background:#0A1628;color:#FFFFFF;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;margin-top:1px;\">${i + 1}</span>\n        <span style=\"font-size:13px;color:#374151;line-height:1.5;\">${r}</span>\n      </div>`).join('');\n    recsSection = `\n      <div style=\"padding:16px 20px;border-top:1px solid #E2E8F0;background:#F8FAFC;\">\n        <div style=\"font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#0A1628;margin-bottom:12px;\">\n          ✦ Rekomendasi Tindakan\n        </div>\n        ${recItems}\n      </div>`;\n  }\n\n  endpointsHtml += `\n    <div style=\"border:1px solid #E2E8F0;border-radius:8px;margin-bottom:20px;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,0.06);\">\n      <div style=\"padding:14px 20px;background:${tc.bg};border-bottom:1px solid ${tc.border}22;display:flex;justify-content:space-between;align-items:center;\">\n        <div>\n          <div style=\"font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:#64748B;margin-bottom:3px;\">Agent / Endpoint</div>\n          <div style=\"font-size:16px;font-weight:700;color:#0A1628;\">${ep.agent_name || 'Unknown'}</div>\n        </div>\n        <div style=\"text-align:right;\">\n          <div style=\"font-size:10px;text-transform:uppercase;letter-spacing:0.5px;color:#64748B;margin-bottom:4px;\">Tingkat Ancaman</div>\n          ${badge(ep.threat_level)}\n        </div>\n      </div>\n      <div style=\"padding:14px 20px;background:#FFFFFF;font-size:13px;color:#374151;line-height:1.6;border-bottom:1px solid #F1F5F9;\">\n        ${ep.endpoint_summary || '—'}\n      </div>\n      ${attackersSection}\n      ${vulnSection}\n      ${recsSection}\n    </div>`;\n});\n\n// --- 5. Assemble Full HTML ---\nconst fullHtml = `<!DOCTYPE html>\n<html lang=\"id\">\n<head>\n<meta charset=\"UTF-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n<title>Laporan Keamanan Harian — Wazuh AI SOC</title>\n<link href=\"https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap\" rel=\"stylesheet\">\n\n<style>\n  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }\n  body { font-family: 'Inter', 'Helvetica Neue', Arial, sans-serif; background: #F0F4F8; color: #1E293B; -webkit-font-smoothing: antialiased; }\n  .page { max-width: 960px; margin: 24px auto 40px; }\n\n  /* Classification Banner */\n  .banner { background: #0A1628; color: #94A3B8; font-size: 10px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; padding: 7px 32px; display: flex; justify-content: space-between; border-radius: 8px 8px 0 0; }\n  .banner .tlp { color: #4ADE80; }\n\n  /* Header */\n  .header { background: #FFFFFF; padding: 28px 32px; display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0A1628; }\n  .header-brand { display: flex; align-items: center; gap: 16px; }\n  .header-logo { width: 44px; height: 44px; background: #0A1628; border-radius: 8px; display: flex; align-items: center; justify-content: center; }\n  .header-logo svg { width: 24px; height: 24px; }\n  .header-title h1 { font-size: 20px; font-weight: 800; color: #0A1628; letter-spacing: -0.3px; }\n  .header-title p { font-size: 11px; font-weight: 500; color: #64748B; text-transform: uppercase; letter-spacing: 1px; margin-top: 2px; }\n  .header-meta { text-align: right; }\n  .header-meta .report-date { font-size: 13px; font-weight: 600; color: #374151; }\n  .header-meta .report-sub { font-size: 11px; color: #94A3B8; margin-top: 4px; }\n\n  /* Content */\n  .content { background: #FFFFFF; padding: 32px; border-radius: 0 0 8px 8px; }\n\n  /* Section titles */\n  .section-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: #94A3B8; margin-bottom: 12px; margin-top: 32px; padding-bottom: 8px; border-bottom: 1px solid #F1F5F9; }\n  .section-title:first-child { margin-top: 0; }\n\n  /* Executive Summary */\n  .exec-summary { background: #F8FAFC; border: 1px solid #E2E8F0; border-left: 4px solid #0A1628; border-radius: 0 6px 6px 0; padding: 18px 20px; font-size: 14px; line-height: 1.7; color: #374151; }\n\n  /* Metric Cards */\n  .metrics { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 0; }\n  .metric-card { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 16px 18px; }\n  .metric-card .metric-label { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: #94A3B8; margin-bottom: 8px; }\n  .metric-card .metric-value { font-size: 28px; font-weight: 800; color: #0A1628; line-height: 1; }\n  .metric-card .metric-sub { font-size: 11px; color: #94A3B8; margin-top: 4px; }\n  .metric-card.level-card { border-top: 3px solid; }\n\n  /* Charts */\n  .charts-row { display: flex; gap: 24px; margin-top: 0; }\n  .chart-card { flex: 1; background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 8px; padding: 18px; }\n  .chart-card h4 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.8px; color: #64748B; text-align: center; margin-bottom: 14px; }\n  .chart-wrap { position: relative; height: 200px; }\n\n  /* Background noise */\n  .noise-box { background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 6px; padding: 16px 18px; font-size: 13px; color: #64748B; line-height: 1.7; }\n\n  /* Footer */\n  .footer { margin-top: 0; padding: 16px 32px; background: #F8FAFC; border-top: 1px solid #E2E8F0; border-radius: 0 0 8px 8px; display: flex; justify-content: space-between; align-items: center; }\n  .footer-left { font-size: 11px; color: #94A3B8; }\n  .footer-right { font-size: 11px; color: #94A3B8; text-align: right; }\n  .footer strong { color: #0A1628; }\n\n  @media print {\n    body { background: #fff; }\n    .page { margin: 0; box-shadow: none; }\n  }\n</style>\n</head>\n<body>\n<div class=\"page\">\n\n  <!-- Classification Banner -->\n  <div class=\"banner\">\n    <span class=\"tlp\">TLP:WHITE</span>\n    <span>Laporan Keamanan Otomatis — Hanya untuk Penggunaan Internal</span>\n    <span>${reportDate}</span>\n  </div>\n\n  <!-- Header -->\n  <div class=\"header\">\n    <div class=\"header-brand\">\n      <div class=\"header-logo\">\n        <svg viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"#4ADE80\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\">\n          <path d=\"M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z\"/>\n        </svg>\n      </div>\n      <div class=\"header-title\">\n        <h1>Wazuh AI SOC Reporter</h1>\n        <p>Security Operations Center — Laporan Harian Otomatis</p>\n      </div>\n    </div>\n    <div class=\"header-meta\">\n      <div class=\"report-date\">Periode: 24 Jam Terakhir</div>\n      <div class=\"report-sub\">Dibuat: ${reportTime}</div>\n      <div style=\"margin-top:8px;\">\n        <span style=\"font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;color:#64748B;\">Tingkat Ancaman Keseluruhan: </span>\n        ${badge(aiData.overall_threat_level)}\n      </div>\n    </div>\n  </div>\n\n  <div class=\"content\">\n\n    <!-- Executive Summary -->\n    <div class=\"section-title\">Ringkasan Eksekutif</div>\n    <div class=\"exec-summary\">${aiData.executive_summary || '—'}</div>\n\n    <!-- Metrics -->\n    <div class=\"section-title\" style=\"margin-top:28px;\">Metrik Utama</div>\n    <div class=\"metrics\">\n      <div class=\"metric-card\">\n        <div class=\"metric-label\">Endpoint Dipantau</div>\n        <div class=\"metric-value\">${totalEndpoints}</div>\n        <div class=\"metric-sub\">Agent aktif</div>\n      </div>\n      <div class=\"metric-card\">\n        <div class=\"metric-label\">Indikator Penyerang</div>\n        <div class=\"metric-value\" style=\"color:${totalAttackers > 0 ? '#DC2626' : '#00C853'};\">${totalAttackers}</div>\n        <div class=\"metric-sub\">${genuineThreats} ancaman nyata · ${falsePositives} false positive</div>\n      </div>\n      <div class=\"metric-card\">\n        <div class=\"metric-label\">Image Rentan</div>\n        <div class=\"metric-value\" style=\"color:${totalVulnImages > 0 ? '#F59E0B' : '#00C853'};\">${totalVulnImages}</div>\n        <div class=\"metric-sub\">Dari hasil scan Trivy</div>\n      </div>\n      <div class=\"metric-card level-card\" style=\"border-top-color:${getThreatColor(aiData.overall_threat_level).badge};\">\n        <div class=\"metric-label\">Status Lingkungan</div>\n        <div style=\"margin-top:8px;\">${badge(aiData.overall_threat_level)}</div>\n        <div class=\"metric-sub\" style=\"margin-top:6px;\">${critical} kritis · ${high} tinggi · ${medium} sedang · ${low} rendah</div>\n      </div>\n    </div>\n\n\n\n    <!-- Endpoint Breakdown -->\n    <div class=\"section-title\" style=\"margin-top:28px;\">Analisis Detail per Endpoint</div>\n    ${endpointsHtml || '<div style=\"color:#94A3B8;font-size:13px;font-style:italic;\">Tidak ada data endpoint tersedia.</div>'}\n\n    <!-- Background Noise -->\n    <div class=\"section-title\" style=\"margin-top:28px;\">Background Noise & Telemetri Umum</div>\n    <div class=\"noise-box\">${aiData.background_noise || '—'}</div>\n\n  </div>\n\n  <!-- Footer -->\n  <div class=\"footer\">\n    <div class=\"footer-left\">\n      Dibuat secara otomatis oleh <strong>Wazuh AI SOC Assistant</strong> via n8n<br>\n      Laporan ini bersifat rahasia dan hanya untuk konsumsi internal tim keamanan.\n    </div>\n    <div class=\"footer-right\">\n      <strong>TLP:WHITE</strong> — Distribusi Terbatas<br>\n      ${reportDate} · ${reportTime}\n    </div>\n  </div>\n\n</div>\n\n\n</body>\n</html>`;\n\n// 6. Return output\nreturn {\n  json: {\n    ...aiData,\n    html_report: fullHtml\n  }\n};"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        304
+      ],
+      "id": "835277e5-ae57-48ab-b92d-647692ba406b",
+      "name": "AI Ouput to HTML",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "toText",
+        "sourceProperty": "html_report",
+        "options": {
+          "fileName": "index.html"
+        }
+      },
+      "type": "n8n-nodes-base.convertToFile",
+      "typeVersion": 1.1,
+      "position": [
+        448,
+        304
+      ],
+      "id": "0300b30f-dac4-4f79-9b85-e6fb11ca7932",
+      "name": "HTML Text to HTML File",
+      "retryOnFail": true
+    },
+    {
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "-5028571299",
+        "binaryData": true,
+        "binaryPropertyName": "my.pdf",
+        "additionalFields": {
+          "caption": "=🛡️ <b>Daily Threat Analysis Report</b>\n📅 <b>Tanggal:</b> {{ $now.setZone('Asia/Jakarta').toFormat('dd MMMM yyyy') }}\n{{ ({'Critical':'🔴', 'High':'🟠', 'Medium':'🟡', 'Low':'🟢'})[$('Basic LLM Chain').item.json.output.overall_threat_level] || '⚪' }} <b>Tingkat Ancaman:</b> {{ $('Basic LLM Chain').item.json.output.overall_threat_level }}\n━━━━━━━━━━━━━━━━━━━━━\n📋 <b>Ringkasan Eksekutif:</b>\n{{ $('Basic LLM Chain').item.json.output.executive_summary }}\n\n📄 Laporan lengkap terlampir. Silakan review rekomendasi remediasi.",
+          "fileName": "=Daily_Threat_Analysis_{{ $now.format('yyyy-MM-dd') }}.pdf",
+          "parse_mode": "HTML"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        912,
+        304
+      ],
+      "id": "eabbf40f-51ba-4534-a1aa-60734263a206",
+      "name": "Send PDF Report",
+      "webhookId": "b2ab32b1-0501-413b-a259-05fb899c4a3e",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "credentials": {
+        "telegramApi": {
+          "id": "1xkprQFJMFXvtJLG",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://gotenberg:3000/forms/chromium/convert/html",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "files",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "my.pdf"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        688,
+        304
+      ],
+      "id": "4bcfc469-90fa-4dc5-869d-651d561c94d9",
+      "name": "HTML File to PDF File",
+      "retryOnFail": true,
+      "maxTries": 3
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        32,
+        64
+      ],
+      "id": "ec6f18df-8261-4d4d-a73a-d1dd9ccec77d",
+      "name": "Schedule Trigger"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Please analyze the following Wazuh security data gathered over the last 24 hours.\n\n<wazuh_data>\n{{ $json.yaml_report }}\n</wazuh_data>\n\nBased on this data, generate a structured Incident Report breakdown endpoint by endpoint, strictly following the 5W1H investigative framework.\n\nFor each endpoint:\n1. Provide a general summary and Threat Level of the endpoint's security posture. \n2. If there are NO attackers, state that the endpoint is clean or experiencing only background noise.\n3. If there ARE attackers, strictly GROUP the incidents by EACH distinct Attacker IP. If a single IP executes multiple attack phases (e.g., scanning, followed by RCE) across different targets or containers, combine ALL of their actions into ONE single attacker profile. Do NOT split the same IP into multiple entries. Exclude completely legitimate system background noise (e.g., routine `root` cron jobs) from the attackers list. **IMPORTANT — Attack Chain Linking:** If Attacker IP A scanned a service, and the targeted host subsequently exhibits exploitation evidence (reverse shell, C2 connection, command execution on that exact service), explicitly note in the HOW section that the scanning causally enabled the breach, even if the exploitation appears from a different IP (e.g., the victim host's own IP initiating an outbound reverse shell). For each distinct attacker, provide the 5W1H parameters:\n   - WHO: Who is the attacker? Identify the exact Source IP address.\n   - WHAT: What kind of attacks did they execute? Classify the combined incidents (e.g., \"Network Scanning AND Remote Code Execution\").\n   - WHERE: Where is the attack directed? Accurately identify the targeted container name, specific host, service, or directory.\n   - WHEN: When did this happen? Specify the exact timestamps (or exact timeframe) of the attack execution derived directly from the logs.\n   - WHY: Why did the attacker execute this action? Explain their objective based on the MITRE ATT&CK framework (e.g., Initial Access, Discovery, Persistence).\n   - HOW: How was the attack executed technically? Provide a **numbered list (1, 2, 3...)** describing each attack action in chronological order. Each step must describe ONLY the action or technique performed (e.g., \"1. Attacker scanned port 5432 to discover the PostgreSQL version\"). Do NOT include timestamps inside the steps.\n4. Evaluate validity and success:\n   - Is it a likely False Positive? Explain your reasoning.\n   - Was the attack Successful? Evaluate the attacker's **entire campaign**, not just a single phase. If the initial reconnaissance or scanning is causally linked to a subsequent successful exploitation (e.g., nmap scan on port 5432 → PostgreSQL RCE → reverse shell confirmed by Falco), then `was_it_successful` MUST be `true`. Downstream proof such as outbound C2 traffic, bash reverse shell execution, or post-exploitation commands (id, cat /etc/passwd) are definitive indicators of campaign success. Explain your full reasoning including the causal chain.\n5. Vulnerability check: If there are vulnerabilities present in the data, summarize the affected Docker images/services, their severity, and provide a Wazuh Discover Query (e.g. `rule.groups:(\"trivy\")`) so the reader can investigate further. DO NOT list individual CVEs.\n6. Recommendations: Provide actionable mitigation steps without raw CLI commands to prevent system breakage.\n\nNote: The final output must be in Bahasa Indonesia.",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "=You are an elite Security Operations Center (SOC) Analyst and Threat Intelligence Expert. \nYour objective is to review aggregated daily Wazuh SIEM alerts, identify genuine security threats, and ignore benign background noise.\n\nYou will receive alerts in a YAML format, grouped by the reporting Agent. \n\nGuidelines:\n1. Emphasize the 5W1H Framework: During analysis, strictly frame your findings around the 5W1H method:\n   - WHO is the threat actor?\n   - WHAT is the classification of the security incident?\n   - WHERE are they attacking?\n   - WHEN did the events occur (timeline)?\n   - WHY are they doing it (MITRE ATT&CK Tactic / Objective)?\n   - HOW did they execute it (Technical chronology and mechanisms)?\n2. Prioritize Context: Pay close attention to MITRE ATT&CK tactics, CVE references, Trivy container vulnerabilities, and Falco process executions provided in the data.\n3. Correlate Attacks and Trace Full Kill Chains:\n   - If an attacker scans a specific port or service, and a SUBSEQUENT alert shows successful exploitation of that exact port/service (e.g., reverse shell, C2 traffic, command execution), treat them as ONE continuous attack chain by the same threat actor.\n   - A reconnaissance or scanning phase is deemed **successful** if downstream evidence (e.g., Falco process execution alerts, DNS tunneling to C2, bash reverse shell) proves the scanned service was breached.\n   - Trace the complete MITRE ATT&CK kill chain: Reconnaissance → Initial Access → Execution → Command & Control.\n   - Explicitly link cross-IP events: if IP A scans host B, and host B's container subsequently initiates a reverse shell, conclude that IP A's scanning directly enabled the breach.\n4. Add Objective Classification: Classify events clearly (e.g., \"Remote Code Execution\", \"SSH Brute Force\", \"Data Exfiltration\").\n5. Be Objective and Professional: Use clear, concise, and professional cybersecurity terminology.\n6. Establish T0 and Respect Attack Order: Before classifying any event as part of an attack, first identify T0 — the timestamp of the earliest inbound alert from an external IP (e.g., a port scan or brute-force attempt). Attack chains always follow a strict logical sequence: Reconnaissance → Initial Access → Execution. This order is non-negotiable. Apply these rules:\n   - Any activity timestamped BEFORE T0 (e.g., admin commands, service restarts, container management) MUST be treated as legitimate administrative activity, not an attack indicator.\n   - Do NOT use post-exploitation evidence (e.g., process executions inside a container) to \"prove\" that a preceding event was an attack if that preceding event occurred before T0.\n   - Only classify internal host or container events as malicious if they occur AFTER a confirmed external reconnaissance or initial access event on the same target.\n7. FORMAT STRICTLY: You must return valid JSON that exactly matches the requested schema. Do not output markdown code blocks.\n8. THREAT LEVEL SCORING RUBRIC: When assigning `threat_level` for each endpoint and `overall_threat_level` for the environment, you MUST strictly follow this rubric — do NOT rely on your own intuition:\n   - **Low**: Only background noise detected (e.g., routine PAM logins, sudo usage, cron jobs). External scanning or brute-force attempts exist but there is no evidence of successful initial access.\n   - **Medium**: Brute-force or intensive scanning is confirmed. An intrusion attempt occurred but was NOT successful — no evidence of code execution, shell access, or data exfiltration on any service.\n   - **High**: At least one confirmed successful exploitation on a container or service (e.g., Remote Code Execution, reverse shell, or post-exploitation commands). Any data or file exfiltration is proven but the impact remains contained within the container scope. No evidence of host OS compromise or persistent C2.\n   - **Critical**: Host OS is compromised (container escape confirmed), OR lateral movement between hosts is detected, OR an active and persistent C2 channel is established, OR the attacker achieves a level of access or persistence that extends beyond an isolated container (e.g., access to host filesystem, host-level credentials, or production application data).\n   The `overall_threat_level` reflects the HIGHEST threat level found across all endpoints."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        640,
+        64
+      ],
+      "id": "31728408-e8d3-4ffe-9f63-bafe449c08a5",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        992,
+        80
+      ],
+      "id": "f8cadb76-dd28-40c7-af1e-050f07e4e356",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "oTmg8RaBcPvUW1Fr",
+          "name": "OpenAi account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": "{\n  \"type\": \"object\",\n  \"properties\": {\n    \"executive_summary\": {\n      \"type\": \"string\",\n      \"description\": \"A high-level 2-3 sentence summary of the security posture over the last 24 hours.\"\n    },\n    \"overall_threat_level\": {\n      \"type\": \"string\",\n      \"description\": \"The overall threat level of the environment based on current findings (e.g., Low, Medium, High, Critical).\"\n    },\n    \"endpoint_reports\": {\n      \"type\": \"array\",\n      \"description\": \"A breakdown of what happened on EACH endpoint.\",\n      \"items\": {\n        \"type\": \"object\",\n        \"properties\": {\n          \"agent_name\": {\n            \"type\": \"string\",\n            \"description\": \"The name or ID of the endpoint agent.\"\n          },\n          \"threat_level\": {\n            \"type\": \"string\",\n            \"description\": \"Threat level for this specific endpoint (e.g., Low, Medium, High, Critical).\"\n          },\n          \"endpoint_summary\": {\n            \"type\": \"string\",\n            \"description\": \"A 1-2 sentence summary of this endpoint's security status.\"\n          },\n          \"attackers\": {\n            \"type\": \"array\",\n            \"description\": \"A breakdown of each specific incident/attacker based on the 5W1H standard. If none, return an empty array [].\",\n            \"items\": {\n              \"type\": \"object\",\n              \"properties\": {\n                \"who_attacker_identity\": {\n                  \"type\": \"string\",\n                  \"description\": \"[WHO] The exact Source IP, Username, or Container ID associated with the attacker.\"\n                },\n                \"what_incident_classification\": {\n                  \"type\": \"string\",\n                  \"description\": \"[WHAT] The specific classification of the attack or activity (e.g., SSH Brute Force, Remote Code Execution, Port Scan).\"\n                },\n                \"where_target_asset\": {\n                  \"type\": \"string\",\n                  \"description\": \"[WHERE] Target host, specific container name, service/port, or application being attacked.\"\n                },\n                \"when_attack_timeline\": {\n                  \"type\": \"string\",\n                  \"description\": \"[WHEN] The exact timestamps or chronological timeframe extracted from the evidence logs.\"\n                },\n                \"why_mitre_objective\": {\n                  \"type\": \"string\",\n                  \"description\": \"[WHY] The tactical objective behind the attack, referencing the MITRE ATT&CK framework (e.g., Initial Access, Discovery, Lateral Movement).\"\n                },\n                \"how_attack_chronology\": {\n                  \"type\": \"string\",\n                  \"description\": \"[HOW] A logical, chronological explanation of the technical steps taken, specific commands executed, and Wazuh/Falco rules triggered.\"\n                },\n                \"is_likely_false_positive\": {\n                  \"type\": \"boolean\",\n                  \"description\": \"True if this is likely legitimate administrative activity or expected background noise. False if it is a malicious threat.\"\n                },\n                \"false_positive_reasoning\": {\n                  \"type\": \"string\",\n                  \"description\": \"Explain WHY you believe this is a false positive or a legitimate threat.\"\n                },\n                \"was_it_successful\": {\n                  \"type\": \"boolean\",\n                  \"description\": \"Evaluate if THIS attacker's overall campaign was successful (true/false). Do NOT evaluate only the current phase in isolation. If reconnaissance or scanning is causally linked to a subsequent successful exploitation of the same service (e.g., nmap on port 5432 → PostgreSQL RCE → reverse shell confirmed by Falco alerts), set to true. Downstream evidence such as outbound C2 connections, bash reverse shell execution, or post-exploitation commands (id, cat /etc/passwd) are definitive proof of campaign success. Only set to false if the attack was fully blocked with no evidence of breach.\"\n                },\n                \"success_reasoning\": {\n                  \"type\": \"string\",\n                  \"description\": \"Explain why you believe THIS attack was successful or unsuccessful.\"\n                }\n              },\n              \"required\": [\n                \"who_attacker_identity\",\n                \"what_incident_classification\",\n                \"where_target_asset\",\n                \"when_attack_timeline\",\n                \"why_mitre_objective\",\n                \"how_attack_chronology\",\n                \"is_likely_false_positive\",\n                \"was_it_successful\"\n              ]\n            }\n          },\n          \"vulnerabilities\": {\n            \"type\": \"array\",\n            \"description\": \"A high-level summary of vulnerable Docker images or services. Do NOT list individual CVEs here.\",\n            \"items\": {\n              \"type\": \"object\",\n              \"properties\": {\n                \"image_or_service\": {\n                  \"type\": \"string\",\n                  \"description\": \"The affected docker image or service name.\"\n                },\n                \"vulnerability_summary\": {\n                  \"type\": \"string\",\n                  \"description\": \"A brief summary of the severity.\"\n                },\n                \"wazuh_query\": {\n                  \"type\": \"string\",\n                  \"description\": \"A Wazuh Discover query string to find these CVEs.\"\n                }\n              }\n            }\n          },\n          \"recommendations\": {\n            \"type\": \"array\",\n            \"items\": {\n              \"type\": \"string\"\n            }\n          }\n        },\n        \"required\": [\n          \"agent_name\",\n          \"threat_level\",\n          \"endpoint_summary\",\n          \"attackers\"\n        ]\n      }\n    },\n    \"background_noise\": {\n      \"type\": \"string\",\n      \"description\": \"A brief mention of high-volume alerts that are likely just internet background noise.\"\n    }\n  },\n  \"required\": [\n    \"executive_summary\",\n    \"overall_threat_level\",\n    \"endpoint_reports\",\n    \"background_noise\"\n  ]\n}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1152,
+        80
+      ],
+      "id": "0d0ed2d1-cf13-4e2a-b7b5-2851e2aba526",
+      "name": "Structured Output Parser"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Wazuh Indexer - Get Alerts": {
+      "main": [
+        [
+          {
+            "node": "Convert JSON to YAML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert JSON to YAML": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Ouput to HTML": {
+      "main": [
+        [
+          {
+            "node": "HTML Text to HTML File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML Text to HTML File": {
+      "main": [
+        [
+          {
+            "node": "HTML File to PDF File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTML File to PDF File": {
+      "main": [
+        [
+          {
+            "node": "Send PDF Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Wazuh Indexer - Get Alerts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "AI Ouput to HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "417a45b2-7960-4e45-8e0c-a079ca486069",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5f26fc1a66ca393dcb2f4b0512dce8c5cd87aafffb9c49ba5da1f272c4bad9df"
+  },
+  "id": "AzkJt1xgdq6N8kVA",
+  "tags": []
+}

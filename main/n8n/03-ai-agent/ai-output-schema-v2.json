@@ -1,0 +1,136 @@
+{
+  "type": "object",
+  "properties": {
+    "executive_summary": {
+      "type": "string",
+      "description": "A high-level 2-3 sentence summary of the security posture over the last 24 hours."
+    },
+    "overall_threat_level": {
+      "type": "string",
+      "description": "The overall threat level of the environment based on current findings (e.g., Low, Medium, High, Critical)."
+    },
+    "endpoint_reports": {
+      "type": "array",
+      "description": "A breakdown of what happened on EACH endpoint.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "description": "The name or ID of the endpoint agent."
+          },
+          "threat_level": {
+            "type": "string",
+            "description": "Threat level for this specific endpoint (e.g., Low, Medium, High, Critical)."
+          },
+          "endpoint_summary": {
+            "type": "string",
+            "description": "A 1-2 sentence summary of this endpoint's security status."
+          },
+          "attackers": {
+            "type": "array",
+            "description": "A breakdown of each specific incident/attacker based on the 5W1H standard. If none, return an empty array [].",
+            "items": {
+              "type": "object",
+              "properties": {
+                "who_attacker_identity": {
+                  "type": "string",
+                  "description": "[WHO] The exact Source IP, Username, or Container ID associated with the attacker."
+                },
+                "what_incident_classification": {
+                  "type": "string",
+                  "description": "[WHAT] The specific classification of the attack or activity (e.g., SSH Brute Force, Remote Code Execution, Port Scan)."
+                },
+                "where_target_asset": {
+                  "type": "string",
+                  "description": "[WHERE] Target host, specific container name, service/port, or application being attacked."
+                },
+                "when_attack_timeline": {
+                  "type": "string",
+                  "description": "[WHEN] The exact timestamps or chronological timeframe extracted from the evidence logs."
+                },
+                "why_mitre_objective": {
+                  "type": "string",
+                  "description": "[WHY] The tactical objective behind the attack, referencing the MITRE ATT&CK framework (e.g., Initial Access, Discovery, Lateral Movement)."
+                },
+                "how_attack_chronology": {
+                  "type": "string",
+                  "description": "[HOW] A logical, chronological explanation of the technical steps taken, specific commands executed, and Wazuh/Falco rules triggered."
+                },
+                "is_likely_false_positive": {
+                  "type": "boolean",
+                  "description": "True if this is likely legitimate administrative activity or expected background noise. False if it is a malicious threat."
+                },
+                "false_positive_reasoning": {
+                  "type": "string",
+                  "description": "Explain WHY you believe this is a false positive or a legitimate threat."
+                },
+                "was_it_successful": {
+                  "type": "boolean",
+                  "description": "Evaluate if THIS attacker's overall campaign was successful (true/false). Do NOT evaluate only the current phase in isolation. If reconnaissance or scanning is causally linked to a subsequent successful exploitation of the same service (e.g., nmap on port 5432 → PostgreSQL RCE → reverse shell confirmed by Falco alerts), set to true. Downstream evidence such as outbound C2 connections, bash reverse shell execution, or post-exploitation commands (id, cat /etc/passwd) are definitive proof of campaign success. Only set to false if the attack was fully blocked with no evidence of breach."
+                },
+                "success_reasoning": {
+                  "type": "string",
+                  "description": "Explain why you believe THIS attack was successful or unsuccessful."
+                }
+              },
+              "required": [
+                "who_attacker_identity",
+                "what_incident_classification",
+                "where_target_asset",
+                "when_attack_timeline",
+                "why_mitre_objective",
+                "how_attack_chronology",
+                "is_likely_false_positive",
+                "was_it_successful"
+              ]
+            }
+          },
+          "vulnerabilities": {
+            "type": "array",
+            "description": "A high-level summary of vulnerable Docker images or services. Do NOT list individual CVEs here.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "image_or_service": {
+                  "type": "string",
+                  "description": "The affected docker image or service name."
+                },
+                "vulnerability_summary": {
+                  "type": "string",
+                  "description": "A brief summary of the severity."
+                },
+                "wazuh_query": {
+                  "type": "string",
+                  "description": "A Wazuh Discover query string to find these CVEs."
+                }
+              }
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "agent_name",
+          "threat_level",
+          "endpoint_summary",
+          "attackers"
+        ]
+      }
+    },
+    "background_noise": {
+      "type": "string",
+      "description": "A brief mention of high-volume alerts that are likely just internet background noise."
+    }
+  },
+  "required": [
+    "executive_summary",
+    "overall_threat_level",
+    "endpoint_reports",
+    "background_noise"
+  ]
+}

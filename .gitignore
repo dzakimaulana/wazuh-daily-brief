@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Claude Code internals
+.claude/
+
+# Agent configuration
+.agent/
+
+# Documentation (research papers, reports, raw diagrams)
+docs/
+
+# External scripts (not part of this project)
+scripts/
+
+# Package management
+package.json
+package-lock.json
+skills-lock.json

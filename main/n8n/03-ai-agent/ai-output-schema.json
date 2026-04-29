@@ -1,0 +1,122 @@
+{
+  "type": "object",
+  "properties": {
+    "executive_summary": {
+      "type": "string",
+      "description": "A high-level 2-3 sentence summary of the security posture over the last 24 hours."
+    },
+    "overall_threat_level": {
+      "type": "string",
+      "description": "The overall threat level of the environment based on current findings (e.g., Low, Medium, High, Critical)."
+    },
+    "endpoint_reports": {
+      "type": "array",
+      "description": "A breakdown of what happened on EACH endpoint.",
+      "items": {
+        "type": "object",
+        "properties": {
+          "agent_name": {
+            "type": "string",
+            "description": "The name or ID of the endpoint agent."
+          },
+          "threat_level": {
+            "type": "string",
+            "description": "Threat level for this specific endpoint (e.g., Low, Medium, High, Critical)."
+          },
+          "endpoint_summary": {
+            "type": "string",
+            "description": "A 1-2 sentence summary of this endpoint's security status. If no attackers, state that here."
+          },
+          "attackers": {
+            "type": "array",
+            "description": "A breakdown of each specific attacker that targeted this endpoint. If none, return an empty array [].",
+            "items": {
+              "type": "object",
+              "properties": {
+                "attacker_id": {
+                  "type": "string",
+                  "description": "The Source IP, Username, or Container Name/ID associated with the attacker."
+                },
+                "what_they_did": {
+                  "type": "string",
+                  "description": "A short narrative: What did THIS specific attacker try to do on this endpoint?"
+                },
+                "their_target": {
+                  "type": "string",
+                  "description": "Specific host, container, application, or user account being attacked. Explicitly state if this target has known vulnerabilities/CVEs from the data that correlate with the attacker's actions."
+                },
+                "how_they_attacked": {
+                  "type": "string",
+                  "description": "The methods used by THIS attacker (e.g., Wazuh rules triggered, target ports. Mention CVEs or MITRE ONLY if provided in the YAML)."
+                },
+                "evidence": {
+                  "type": "string",
+                  "description": "Provide evidence from the data specifying counts and times. Include a Wazuh Discover query like 'data.srcip:1.2.3.4'. Do NOT generate a URL."
+                },
+                "is_likely_false_positive": {
+                  "type": "boolean",
+                  "description": "True if this is likely legitimate activity (e.g. admin logins, expected vulnerability scanners). False if malicious."
+                },
+                "false_positive_reasoning": {
+                  "type": "string",
+                  "description": "Explain WHY you believe this is a false positive or a legitimate threat."
+                },
+                "was_it_successful": {
+                  "type": "boolean",
+                  "description": "Evaluate if THIS attack was successful (true/false). If blocked scan, false."
+                },
+                "success_reasoning": {
+                  "type": "string",
+                  "description": "Explain why you believe THIS attack was successful or unsuccessful."
+                }
+              }
+            }
+          },
+          "vulnerabilities": {
+            "type": "array",
+            "description": "A high-level summary of vulnerable Docker images or services. Do NOT list individual CVEs here.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "image_or_service": {
+                  "type": "string",
+                  "description": "The affected docker image or service name."
+                },
+                "vulnerability_summary": {
+                  "type": "string",
+                  "description": "A brief summary of the severity (e.g. 'Contains 45 vulnerabilities including CRITICAL and HIGH severity issues')."
+                },
+                "wazuh_query": {
+                  "type": "string",
+                  "description": "A Wazuh Discover query string to find these CVEs (e.g., rule.groups:'trivy' AND data.image:'vulhub/php:8.1-backdoor')."
+                }
+              }
+            }
+          },
+          "recommendations": {
+            "type": "array",
+            "description": "List of strings explaining actionable steps for the IT/Security team. Be technically precise (e.g. mention the exact IP to block, the exact package to update, or the exact username to lock out), but DO NOT generate raw CLI commands (like iptables, ufw, or apt-get) to prevent accidental system breakage.",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "agent_name",
+          "threat_level",
+          "endpoint_summary"
+        ]
+      }
+    },
+    "background_noise": {
+      "type": "string",
+      "description": "A brief mention of high-volume alerts that are likely just internet background noise (e.g. random port scans to the firewall)."
+    }
+  },
+  "required": [
+    "executive_summary",
+    "overall_threat_level",
+    "endpoint_reports",
+    "background_noise"
+  ]
+}

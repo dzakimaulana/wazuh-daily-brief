@@ -1,0 +1,87 @@
+<!-- Local rules -->
+
+<!-- Modify it at your will. -->
+<!-- Copyright (C) 2015, Wazuh Inc. -->
+
+<!-- Example -->
+<group name="local,syslog,sshd,">
+
+  <!--
+  Dec 10 01:02:02 host sshd[1234]: Failed none for root from 1.1.1.1 port 1066 ssh2
+  -->
+  <rule id="100001" level="5">
+    <if_sid>5716</if_sid>
+    <srcip>1.1.1.1</srcip>
+    <description>sshd: authentication failed from IP 1.1.1.1.</description>
+    <group>authentication_failed,pci_dss_10.2.4,pci_dss_10.2.5,</group>
+  </rule>
+
+</group>
+
+<group name="trivy, docker,">
+
+  <rule id="100500" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="integration">^trivy$</field>
+    <description>Trivy: Vulnerability scan result for $(image)</description>
+    <options>no_full_log</options>
+  </rule>
+
+  <rule id="100502" level="10">
+    <if_sid>100500</if_sid>
+    <field name="severity">^HIGH$</field>
+    <description>Trivy: High vulnerability in $(image) | Package: $(pkg_name) | CVE: $(vulnerability_id) | CVSS: $(cvss_score) | $(title)</description>
+    <group>vulnerability_detector,</group>
+  </rule>
+
+  <rule id="100503" level="13">
+    <if_sid>100500</if_sid>
+    <field name="severity">^CRITICAL$</field>
+    <description>Trivy: Critical vulnerability in $(image) | Package: $(pkg_name) | CVE: $(vulnerability_id) | CVSS: $(cvss_score) | $(title)</description>
+    <group>vulnerability_detector,</group>
+  </rule>
+
+
+</group>
+
+<group name="falco,">
+  <rule id="100600" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="output_fields.wazuh_integration">^falco$</field>
+    <description>Falco: Event routing.</description>
+  </rule>
+
+  <rule id="100207" level="7">
+    <if_sid>100600</if_sid>
+    <field name="rule">^Container Command Execution$</field>
+    <description>Falco ALERT: Suspicious Exec in Container [$(output_fields.container.name)] | User: $(output_fields.user.name) | Command: $(output_fields.proc.cmdline)</description>
+    <mitre><id>T1059.004</id></mitre>
+    <group>docker, execution,</group>
+  </rule>
+
+  <rule id="100208" level="3">
+    <if_sid>100600</if_sid>
+    <field name="rule">^Host Command Execution$</field>
+    <description>Falco AUDIT: Host OS Telemetry | User: $(output_fields.user.name) | Parent: $(output_fields.proc.pname) | Command: $(output_fields.proc.cmdline)</description>
+    <mitre><id>T1059.004</id></mitre>
+    <group>host, execution,</group>
+  </rule>
+
+  <rule id="100601" level="3">
+    <if_sid>100600</if_sid>
+    <field name="priority">^Informational$|^Notice$</field>
+    <description>Falco Low Alert: $(rule)</description>
+  </rule>
+
+  <rule id="100602" level="7">
+    <if_sid>100600</if_sid>
+    <field name="priority">^Warning$</field>
+    <description>Falco Medium Alert: $(rule)</description>
+  </rule>
+
+  <rule id="100603" level="12">
+    <if_sid>100600</if_sid>
+    <field name="priority">^Error$|^Critical$|^Alert$|^Emergency$</field>
+    <description>Falco High Alert: $(rule)</description>
+  </rule>
+</group>
