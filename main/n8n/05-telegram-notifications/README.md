@@ -1,6 +1,6 @@
 # Telegram Notifications
 
-This directory contains the configuration guide for the Telegram node in n8n, used to deliver the Wazuh AI Reporter daily security report.
+This directory contains the configuration guide for the Telegram node in n8n, used to deliver the Wazuh Daily Brief security report.
 
 ---
 
